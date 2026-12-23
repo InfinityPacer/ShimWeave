@@ -536,17 +536,5 @@ const isStringRecord = (value: unknown): value is Readonly<Record<string, string
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
-/** 对写入 video.src 的地址算不可逆短摘要，供页面侧同步核对来源归属且不暴露直连地址。 */
-export const mediaSourceTag = (src: string): string => {
-  let a = 0x811c9dc5;
-  let b = 0x9e3779b1;
-  for (let index = 0; index < src.length; index += 1) {
-    const code = src.charCodeAt(index);
-    a = Math.imul(a ^ code, 0x01000193);
-    b = Math.imul(b ^ code ^ (index + 1), 0x85ebca6b);
-  }
-  return `${(a >>> 0).toString(16).padStart(8, '0')}${(b >>> 0).toString(16).padStart(8, '0')}`;
-};
-
 export * from './random-id.js';
 export * from './range-lease.js';

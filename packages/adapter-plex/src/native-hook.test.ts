@@ -1,4 +1,3 @@
-import { mediaSourceTag } from '@shimweave/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   findPlexShakaRuntime,
@@ -1009,7 +1008,7 @@ const takeoverError = (sessionId: string, code: string): PlexNativeMessage => ({
 
 const setOwnedSrc = (mediaElement: { dataset: DOMStringMap; src: string }, src: string): void => {
   mediaElement.src = src;
-  mediaElement.dataset.shimweaveMediaSrc = mediaSourceTag(src);
+  mediaElement.dataset.shimweaveMediaSrc = src;
 };
 
 const flush = async (): Promise<void> => {

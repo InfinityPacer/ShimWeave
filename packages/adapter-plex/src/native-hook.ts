@@ -1,10 +1,10 @@
-import { mediaSourceTag, randomId } from '@shimweave/contracts';
+import { randomId } from '@shimweave/contracts';
 import { PLEX_NATIVE_PROTOCOL, type PlexNativeMessage } from './native-protocol.js';
 import { parsePlexStartRequestIdentity } from './request-identity.js';
 
 interface MediaElementLike {
   readonly dataset: DOMStringMap;
-  readonly src?: string;
+  readonly src: string;
 }
 
 interface ShakaEventLike {
@@ -63,7 +63,7 @@ interface ActiveTakeover {
   readonly sessionId: string;
   readonly noticeId: string;
   readonly outcome: Deferred<void>;
-  readonly initialSrc: string | undefined;
+  readonly initialSrc: string;
   started: boolean;
   ready: boolean;
   timeout?: ReturnType<typeof setTimeout>;
@@ -264,9 +264,8 @@ export class PlexNativeHookController {
       return false;
     }
     const src = mediaElement.src;
-    if (src === undefined) return true;
-    const ownedTag = mediaElement.dataset.shimweaveMediaSrc;
-    if (ownedTag !== undefined) return src !== '' && mediaSourceTag(src) === ownedTag;
+    const ownedSrc = mediaElement.dataset.shimweaveMediaSrc;
+    if (ownedSrc !== undefined) return src !== '' && src === ownedSrc;
     if (!takeover.started) return src === '' || src === takeover.initialSrc;
     return !takeover.ready && src === '';
   }

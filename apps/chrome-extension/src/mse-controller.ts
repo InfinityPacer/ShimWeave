@@ -1,4 +1,3 @@
-import { mediaSourceTag } from '@shimweave/contracts';
 import type { MediaWorkerStream } from './media-worker-client.js';
 
 export interface MsePlaybackControllerOptions {
@@ -148,11 +147,7 @@ class ActiveMsePlayback {
 
   async open(): Promise<void> {
     this.options.mediaElement.src = this.objectURL;
-    if (this.options.mediaElement.dataset) {
-      this.options.mediaElement.dataset.shimweaveMediaSrc = mediaSourceTag(
-        this.options.mediaElement.src || this.objectURL,
-      );
-    }
+    this.options.mediaElement.dataset.shimweaveMediaSrc = this.options.mediaElement.src;
     if (this.mediaSource.readyState !== 'open') {
       await waitForEvent(this.mediaSource, 'sourceopen', this.abortController.signal);
     }
@@ -391,9 +386,7 @@ class ActiveMsePlayback {
     if (this.options.mediaElement.src === this.objectURL) {
       this.options.mediaElement.pause();
       this.options.mediaElement.removeAttribute('src');
-      if (this.options.mediaElement.dataset) {
-        delete this.options.mediaElement.dataset.shimweaveMediaSrc;
-      }
+      delete this.options.mediaElement.dataset.shimweaveMediaSrc;
       this.options.mediaElement.load();
     }
     this.options.revokeObjectURL(this.objectURL);
