@@ -88,6 +88,7 @@ class TestMediaSource extends EventTarget {
 }
 
 class TestMediaElement extends EventTarget {
+  readonly dataset: DOMStringMap = {} as DOMStringMap;
   src = '';
   currentTime = 60;
   readyState = 1;

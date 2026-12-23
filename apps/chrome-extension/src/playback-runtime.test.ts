@@ -57,6 +57,7 @@ const plan: PlaybackPlan = {
 };
 
 class TestMediaElement extends EventTarget {
+  readonly dataset: DOMStringMap = {} as DOMStringMap;
   src = '';
   currentTime = 0;
   readyState = 2;

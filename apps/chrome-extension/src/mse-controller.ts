@@ -147,6 +147,7 @@ class ActiveMsePlayback {
 
   async open(): Promise<void> {
     this.options.mediaElement.src = this.objectURL;
+    this.options.mediaElement.dataset.shimweaveMediaSrc = this.options.mediaElement.src;
     if (this.mediaSource.readyState !== 'open') {
       await waitForEvent(this.mediaSource, 'sourceopen', this.abortController.signal);
     }
@@ -385,6 +386,7 @@ class ActiveMsePlayback {
     if (this.options.mediaElement.src === this.objectURL) {
       this.options.mediaElement.pause();
       this.options.mediaElement.removeAttribute('src');
+      delete this.options.mediaElement.dataset.shimweaveMediaSrc;
       this.options.mediaElement.load();
     }
     this.options.revokeObjectURL(this.objectURL);

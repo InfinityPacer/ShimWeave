@@ -475,7 +475,8 @@ Plex 私有 webpack/Shaka 接入只允许存在于 `adapter-plex`。Hook 通过�
 Chrome `requestId` 将一次 `start.mpd` 的开始和响应关联起来，播放分组只包含 Plex origin、
 metadata path 和 Media/Part 索引，不包含会在 Direct Stream 与 Transcode 回退间变化的
 Plex session，也不包含 Token。更新的跨 Part 请求会使旧响应失效；同一 Part 的重试与回退在
-当前原生播放会话正常运行期间合并，会话出错、关闭、页面卸载或切换 Part 后再次播放才建立新会话。该
+当前原生播放会话仍持有同一个 `<video>` 来源期间合并，`<video>` 已释放或换上新的 MediaSource
+（例如切换画质）、会话出错、关闭、页面卸载或切换 Part 后再次播放才停止旧接管并建立新会话。该
 关联不依赖 MV3 Service Worker 内的自增状态，因此 Worker 重启不会让旧响应获得更高代次。
 状态回写句柄另行绑定创建它的标签页、主 frame 与页面 origin；来自其他标签页、子 frame 或
 旧页面代次的消息不能复用该句柄。被页面合并的重复建流会立即释放未采用句柄，页面卸载、刷新

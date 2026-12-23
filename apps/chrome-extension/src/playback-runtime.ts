@@ -257,10 +257,12 @@ export class BrowserPlaybackRuntime {
     if (!nativePlaybackUrl) throw new BrowserPlaybackUnsupportedError('Native URL is unavailable');
     observer.start();
     request.mediaElement.src = nativePlaybackUrl;
+    const assignedSrc = request.mediaElement.src;
+    request.mediaElement.dataset.shimweaveMediaSrc = assignedSrc;
     request.mediaElement.load();
     const release = onceAsync(async () => {
       observer.stop();
-      detachNativeMedia(request.mediaElement, nativePlaybackUrl);
+      detachNativeMedia(request.mediaElement, assignedSrc);
       await closeWorker();
     });
     pending.release = release;
@@ -705,6 +707,7 @@ const detachNativeMedia = (mediaElement: HTMLMediaElement, url: string): void =>
   if (mediaElement.src !== url) return;
   mediaElement.pause();
   mediaElement.removeAttribute('src');
+  delete mediaElement.dataset.shimweaveMediaSrc;
   mediaElement.load();
 };
 
