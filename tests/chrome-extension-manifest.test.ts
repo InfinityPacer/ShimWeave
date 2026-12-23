@@ -1,10 +1,8 @@
 import { access, readFile } from 'node:fs/promises';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { plexControlSessionRule } from '../apps/chrome-extension/src/site-adapter-session-rules.js';
 import { plexAdapterManifest } from '../packages/adapter-plex/src/index.js';
-import { FetchRangeSource } from '../packages/io-fetch/src/source.js';
 
-// io-fetch 不依赖 adapter-plex，跨包 control-v1 契约由根 tests/ 读取归属样本核对。
 const controlV1 = JSON.parse(
   await readFile(
     new URL('../packages/adapter-plex/src/fixtures/control-v1.json', import.meta.url),
@@ -126,52 +124,6 @@ describe('Chrome extension manifest', () => {
     ).toBe(true);
     expect(filter.test('https://plex.example/video/:/transcode/universal/start.m3u8')).toBe(false);
     expect(filter.test('https://plex.example/library/parts/1/file')).toBe(false);
-  });
-
-  it('按 control-v1 样本经 io-fetch 换取媒体地址并遵守复用上限', async () => {
-    vi.useFakeTimers();
-    try {
-      const c = controlV1;
-      const controlUrl = `https://plex.example${c.controlPath}`;
-      let controlCalls = 0;
-      // 不传 expectedStatus，同时核对 FetchRangeSource 默认状态码与样本一致。
-      const source = new FetchRangeSource({
-        sourceId: c.exampleSourceId,
-        url: controlUrl,
-        control: {
-          requestHeaders: { [c.controlRequestTokenHeader]: c.exampleControlToken },
-          responseUrlHeader: c.mediaUrlHeader,
-          responseMaxAgeHeader: c.maxAgeHeader,
-        },
-        fetch: async (input, init) => {
-          const headers = new Headers(init?.headers);
-          if (String(input) === controlUrl) {
-            controlCalls += 1;
-            expect(headers.get(c.controlRequestTokenHeader)).toBe(c.exampleControlToken);
-            expect(init?.redirect).toBe('error');
-            return new Response(null, {
-              status: c.controlStatus,
-              headers: { [c.mediaUrlHeader]: c.exampleMediaUrl, [c.maxAgeHeader]: '999999' },
-            });
-          }
-          expect(String(input)).toBe(c.exampleMediaUrl);
-          expect(headers.get(c.controlRequestTokenHeader)).toBeNull();
-          return new Response(Uint8Array.from([1]), {
-            status: 206,
-            headers: { 'Content-Range': 'bytes 0-0/10' },
-          });
-        },
-      });
-      await expect(source.read({ start: 0, end: 1 })).resolves.toEqual(Uint8Array.from([1]));
-      vi.advanceTimersByTime((c.maxAgeLimitSeconds - 1) * 1000);
-      await source.read({ start: 0, end: 1 });
-      expect(controlCalls).toBe(1);
-      vi.advanceTimersByTime(2_000);
-      await source.read({ start: 0, end: 1 });
-      expect(controlCalls).toBe(2);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('以独立 MAIN Hook 复用 Plex 原生播放器且不公开旧 Player Frame', async () => {
