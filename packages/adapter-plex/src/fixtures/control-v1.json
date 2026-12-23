@@ -1,0 +1,20 @@
+{
+  "description": "ShimWeave control-v1 协议固定契约样本，归属 ShimWeave（docs/architecture.md）；改动协议时须与兼容媒体服务端同步更新。",
+  "protocol": "control-v1",
+  "acceptHeader": "X-ShimWeave-Accept",
+  "descriptorStatus": 204,
+  "protocolHeader": "X-ShimWeave-Protocol",
+  "sourceIdHeader": "X-ShimWeave-Source-Id",
+  "controlUrlHeader": "X-ShimWeave-Control-Url",
+  "controlTokenHeader": "X-ShimWeave-Control-Token",
+  "controlPath": "/_shimweave/control/v1/range",
+  "identifierPattern": "^[A-Za-z0-9_-]{16,128}$",
+  "controlRequestTokenHeader": "X-ShimWeave-Control-Token",
+  "controlStatus": 204,
+  "mediaUrlHeader": "X-ShimWeave-Media-Url",
+  "maxAgeHeader": "X-ShimWeave-Media-Url-Max-Age",
+  "maxAgeLimitSeconds": 600,
+  "exampleSourceId": "source_identity_1234567890",
+  "exampleControlToken": "Control_token-12345678901234567890",
+  "exampleMediaUrl": "https://cdn.example/media.mkv?signature=placeholder"
+}

@@ -11,6 +11,14 @@ import {
   parsePlexTimelineSeconds,
 } from './index.js';
 
+// 协议归属 ShimWeave，样本放在 ./fixtures/control-v1.json，改动协议时须与兼容媒体服务端同步更新。
+const fsMod = (await import(/* @vite-ignore */ 'node:fs/promises' as string)) as {
+  readFile(path: URL, encoding: 'utf8'): Promise<string>;
+};
+const controlV1 = JSON.parse(
+  await fsMod.readFile(new URL('./fixtures/control-v1.json', import.meta.url), 'utf8'),
+);
+
 describe('Plex media redirect adapter', () => {
   it('把 STRM start.mpd 302 转成稳定播放意图', () => {
     const result = parsePlexMediaRedirect(
@@ -41,14 +49,18 @@ describe('Plex media redirect adapter', () => {
   });
 
   it('把媒体服务的 control-v1 响应转成媒体身份和控制能力', () => {
+    const idRe = new RegExp(controlV1.identifierPattern);
+    expect(idRe.test(controlV1.exampleSourceId) && idRe.test(controlV1.exampleControlToken)).toBe(
+      true,
+    );
     const result = parsePlexControlResponse(
       'https://plex.example/video/:/transcode/universal/start.mpd?path=%2Flibrary%2Fmetadata%2F109591&mediaIndex=0&partIndex=2&X-Plex-Token=private',
-      204,
+      controlV1.descriptorStatus,
       [
-        { name: 'X-ShimWeave-Protocol', value: 'control-v1' },
-        { name: 'X-ShimWeave-Source-Id', value: 'source_identity_1234567890' },
-        { name: 'X-ShimWeave-Control-Url', value: '/_shimweave/control/v1/range' },
-        { name: 'X-ShimWeave-Control-Token', value: 'control_token_12345678901234567890' },
+        { name: controlV1.protocolHeader, value: controlV1.protocol },
+        { name: controlV1.sourceIdHeader, value: controlV1.exampleSourceId },
+        { name: controlV1.controlUrlHeader, value: controlV1.controlPath },
+        { name: controlV1.controlTokenHeader, value: controlV1.exampleControlToken },
       ],
       'request-2',
     );
@@ -56,16 +68,14 @@ describe('Plex media redirect adapter', () => {
     expect(result).toEqual({
       type: PLEX_MEDIA_SOURCE_MESSAGE,
       source: {
-        sourceId: 'source_identity_1234567890',
+        sourceId: controlV1.exampleSourceId,
         access: {
           kind: 'controlled-http-range',
-          url: 'https://plex.example/_shimweave/control/v1/range',
-          requestHeaders: {
-            'X-ShimWeave-Control-Token': 'control_token_12345678901234567890',
-          },
-          responseUrlHeader: 'X-ShimWeave-Media-Url',
-          responseMaxAgeHeader: 'X-ShimWeave-Media-Url-Max-Age',
-          expectedStatus: 204,
+          url: `https://plex.example${controlV1.controlPath}`,
+          requestHeaders: { [controlV1.controlRequestTokenHeader]: controlV1.exampleControlToken },
+          responseUrlHeader: controlV1.mediaUrlHeader,
+          responseMaxAgeHeader: controlV1.maxAgeHeader,
+          expectedStatus: controlV1.controlStatus,
         },
       },
       metadataPath: '/library/metadata/109591',
@@ -82,27 +92,32 @@ describe('Plex media redirect adapter', () => {
     const request =
       'https://plex.example/video/:/transcode/universal/start.mpd?path=%2Flibrary%2Fmetadata%2F1&mediaIndex=0&partIndex=0';
     const baseHeaders = [
-      { name: 'X-ShimWeave-Protocol', value: 'control-v1' },
-      { name: 'X-ShimWeave-Source-Id', value: 'source_identity_1234567890' },
-      { name: 'X-ShimWeave-Control-Token', value: 'control_token_12345678901234567890' },
+      { name: controlV1.protocolHeader, value: controlV1.protocol },
+      { name: controlV1.sourceIdHeader, value: controlV1.exampleSourceId },
+      { name: controlV1.controlTokenHeader, value: controlV1.exampleControlToken },
     ];
     expect(
       parsePlexControlResponse(
         request,
-        204,
-        [...baseHeaders, { name: 'X-ShimWeave-Control-Url', value: 'https://other.example/range' }],
+        controlV1.descriptorStatus,
+        [
+          ...baseHeaders,
+          { name: controlV1.controlUrlHeader, value: 'https://other.example/range' },
+        ],
         'request-3',
       ),
     ).toBeUndefined();
     expect(
       parsePlexControlResponse(
         request,
-        204,
-        [...baseHeaders, { name: 'X-ShimWeave-Control-Url', value: '/not-control' }],
+        controlV1.descriptorStatus,
+        [...baseHeaders, { name: controlV1.controlUrlHeader, value: '/not-control' }],
         'request-3',
       ),
     ).toBeUndefined();
-    expect(parsePlexControlResponse(request, 204, baseHeaders, 'request-3')).toBeUndefined();
+    expect(
+      parsePlexControlResponse(request, controlV1.descriptorStatus, baseHeaders, 'request-3'),
+    ).toBeUndefined();
   });
 
   it('为每个 Plex start.mpd 产生不含 Token 的请求关联身份', () => {
@@ -212,9 +227,9 @@ describe('Plex media redirect adapter', () => {
             kind: 'controlled-http-range',
             url: 'file:///media',
             requestHeaders: {
-              'X-ShimWeave-Control-Token': 'control_token_12345678901234567890',
+              [controlV1.controlRequestTokenHeader]: controlV1.exampleControlToken,
             },
-            responseUrlHeader: 'X-ShimWeave-Media-Url',
+            responseUrlHeader: controlV1.mediaUrlHeader,
           },
         },
         metadataPath: '/library/metadata/1',

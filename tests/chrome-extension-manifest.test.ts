@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { plexControlSessionRule } from '../apps/chrome-extension/src/site-adapter-session-rules.js';
 import { plexAdapterManifest } from '../packages/adapter-plex/src/index.js';
 
+const controlV1 = JSON.parse(
+  await readFile(
+    new URL('../packages/adapter-plex/src/fixtures/control-v1.json', import.meta.url),
+    'utf8',
+  ),
+);
+
 describe('Chrome extension manifest', () => {
   it('使用一致且有效的非零扩展版本', async () => {
     const [releaseVersion, rootPackage, extensionPackage, manifest] = await Promise.all(
@@ -98,7 +105,9 @@ describe('Chrome extension manifest', () => {
     expect(manifest.declarative_net_request).toBeUndefined();
     expect(rule.action).toEqual({
       type: 'modifyHeaders',
-      requestHeaders: [{ header: 'X-ShimWeave-Accept', operation: 'set', value: 'control-v1' }],
+      requestHeaders: [
+        { header: controlV1.acceptHeader, operation: 'set', value: controlV1.protocol },
+      ],
     });
     expect(rule.condition.resourceTypes).toEqual(['xmlhttprequest', 'media', 'other']);
     expect(rule.condition.tabIds).toEqual([17]);
