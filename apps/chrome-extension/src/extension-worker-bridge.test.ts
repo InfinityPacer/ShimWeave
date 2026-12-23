@@ -85,7 +85,11 @@ describe('ExtensionFrameWorker', () => {
       },
     );
     frame.load();
-    await flush();
+    await vi.waitFor(() =>
+      expect(receivedByWorkerFrame).toEqual([
+        { type: 'worker-message', message: { type: 'init' } },
+      ]),
+    );
 
     expect(parent.append).toHaveBeenCalledWith(mount);
     expect(frame.contentWindow.postMessage).toHaveBeenCalledWith(
@@ -101,7 +105,6 @@ describe('ExtensionFrameWorker', () => {
     expect(frame.src).toBe(
       'chrome-extension://extension-id/worker-frame.html#00000000-0000-4000-8000-000000000000',
     );
-    expect(receivedByWorkerFrame).toEqual([{ type: 'worker-message', message: { type: 'init' } }]);
 
     const onMessage = vi.fn();
     const onError = vi.fn();
@@ -110,16 +113,15 @@ describe('ExtensionFrameWorker', () => {
     const bridgePort = frame.contentWindow.postMessage.mock.calls[0]?.[2]?.[0] as MessagePort;
     bridgePort.postMessage({ type: 'worker-message', message: { type: 'ready' } });
     bridgePort.postMessage({ type: 'worker-error' });
-    await flush();
-
-    expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ data: { type: 'ready' } }));
-    expect(onError).toHaveBeenCalledWith(
-      expect.objectContaining({ message: 'Extension media worker failed' }),
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Extension media worker failed' }),
+      ),
     );
+    expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ data: { type: 'ready' } }));
 
     worker.terminate();
-    await flush();
-    expect(receivedByWorkerFrame.at(-1)).toEqual({ type: 'terminate' });
+    await vi.waitFor(() => expect(receivedByWorkerFrame.at(-1)).toEqual({ type: 'terminate' }));
     expect(mount.removed).toBe(true);
   });
 
@@ -151,8 +153,3 @@ describe('ExtensionFrameWorker', () => {
     expect(mount.removed).toBe(true);
   });
 });
-
-const flush = async (): Promise<void> => {
-  await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-};
