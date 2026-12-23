@@ -33,6 +33,12 @@ const packageFiles = new Set([
   'worker-frame.html',
   'worker-frame.js',
 ]);
+const licenseFiles = new Set([
+  'licenses/COPYING.LGPLv2.1',
+  'licenses/COPYING.MPL-2.0',
+  'licenses/FFmpeg.md',
+  'licenses/Mediabunny.md',
+]);
 
 const manifest = JSON.parse(await readFile(resolve(extensionRoot, 'manifest.json'), 'utf8'));
 if (typeof manifest.version !== 'string' || !/^\d+(?:\.\d+){0,3}$/.test(manifest.version)) {
@@ -103,7 +109,7 @@ async function collectPackageFiles(root) {
 function isPackageFile(path) {
   if (packageFiles.has(path)) return true;
   if (/^chunks\/[^/]+\.js$/.test(path)) return true;
-  if (path === 'licenses/FFmpeg.md' || path === 'licenses/COPYING.LGPLv2.1') return true;
+  if (licenseFiles.has(path)) return true;
   return /^icons\/[^/]+\.(png|svg)$/.test(path);
 }
 
