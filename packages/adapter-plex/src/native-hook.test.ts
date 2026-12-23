@@ -1,3 +1,4 @@
+import { mediaSourceTag } from '@shimweave/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   findPlexShakaRuntime,
@@ -461,12 +462,14 @@ describe('PlexNativeHookController', () => {
       cancelSchedule: () => undefined,
     });
     hook.install(fixture.runtime);
+    fixture.mediaElement.src = 'blob:https://plex.example/shaka-initial';
     const firstLoading = fixture.player.load(startUrl);
     await flush();
     hook.accept(sourceAvailable());
     await flush();
     const takeover = posted.find((message) => message.type === 'takeover-start');
     if (takeover?.type !== 'takeover-start') throw new Error('takeover was not started');
+    setOwnedSrc(fixture.mediaElement, 'blob:https://plex.example/shimweave-1');
     hook.accept({
       protocol: PLEX_NATIVE_PROTOCOL,
       sender: 'extension-host',
@@ -480,6 +483,106 @@ describe('PlexNativeHookController', () => {
     );
     expect(fixture.originalLoad).toHaveBeenCalledOnce();
     expect(posted.filter((message) => message.type === 'takeover-stop')).toEqual([]);
+    hook.dispose();
+  });
+
+  it('换画质时 video 已换上新 MediaSource，停掉旧接管并重新加载', async () => {
+    const fixture = createRuntime(async () => Promise.reject(new Error('manifest rejected')));
+    const posted: PlexNativeMessage[] = [];
+    const hook = new PlexNativeHookController({
+      postMessage: (message) => posted.push(message),
+      rejectionGraceMs: 60_000,
+    });
+    hook.install(fixture.runtime);
+    fixture.mediaElement.src = 'blob:https://plex.example/shaka-1';
+    const firstLoading = fixture.player.load(`${startUrl}&session=s1`);
+    await flush();
+    hook.accept(sourceAvailable());
+    await flush();
+    const first = posted.find((message) => message.type === 'takeover-start');
+    if (first?.type !== 'takeover-start') throw new Error('first takeover was not started');
+    setOwnedSrc(fixture.mediaElement, 'blob:https://plex.example/shimweave-1');
+    hook.accept(hostMessage('takeover-ready', first.sessionId));
+    await firstLoading;
+
+    // 换画质时 Plex 释放并复用同一 video，挂上新的 MediaSource，保留相同的 playback session ID。
+    fixture.mediaElement.src = 'blob:https://plex.example/shaka-2';
+    const switchedLoading = fixture.player.load(`${startUrl}&session=s2&maxVideoBitrate=4000`);
+    await flush();
+    expect(posted.at(-1)).toEqual({
+      protocol: PLEX_NATIVE_PROTOCOL,
+      sender: 'main-hook',
+      type: 'takeover-stop',
+      sessionId: first.sessionId,
+    });
+    expect(fixture.originalLoad).toHaveBeenCalledOnce();
+
+    hook.accept(hostMessage('takeover-stopped', first.sessionId));
+    await flush();
+    expect(fixture.originalLoad).toHaveBeenCalledTimes(2);
+    hook.accept({ ...sourceAvailable(), noticeId: 'notice_id_0987654321' });
+    await flush();
+    const second = posted.filter((message) => message.type === 'takeover-start').at(1);
+    if (second?.type !== 'takeover-start') throw new Error('second takeover was not started');
+    expect(second.sessionId).not.toBe(first.sessionId);
+    setOwnedSrc(fixture.mediaElement, 'blob:https://plex.example/shimweave-2');
+    hook.accept(hostMessage('takeover-ready', second.sessionId));
+    await expect(switchedLoading).resolves.toBeUndefined();
+    hook.dispose();
+  });
+
+  it('连续两次换画质只保留最后一次接管', async () => {
+    const fixture = createRuntime(async () => Promise.reject(new Error('manifest rejected')));
+    const posted: PlexNativeMessage[] = [];
+    const hook = new PlexNativeHookController({
+      postMessage: (message) => posted.push(message),
+      rejectionGraceMs: 60_000,
+    });
+    hook.install(fixture.runtime);
+    fixture.mediaElement.src = 'blob:https://plex.example/shaka-1';
+    const initial = fixture.player.load(`${startUrl}&session=s1`);
+    await flush();
+    hook.accept(sourceAvailable());
+    await flush();
+    const first = posted.find((message) => message.type === 'takeover-start');
+    if (first?.type !== 'takeover-start') throw new Error('first takeover was not started');
+    setOwnedSrc(fixture.mediaElement, 'blob:https://plex.example/shimweave-1');
+    hook.accept(hostMessage('takeover-ready', first.sessionId));
+    await initial;
+
+    // 第一次换画质：旧会话停止并开始新接管（尚未 ready）。
+    fixture.mediaElement.src = 'blob:https://plex.example/shaka-2';
+    const switch1 = fixture.player.load(`${startUrl}&session=s2&maxVideoBitrate=4000`);
+    await flush();
+    hook.accept(hostMessage('takeover-stopped', first.sessionId));
+    await flush();
+    hook.accept({ ...sourceAvailable(), noticeId: 'notice_id_2222222222' });
+    await flush();
+    const second = posted.filter((message) => message.type === 'takeover-start').at(1);
+    if (second?.type !== 'takeover-start') throw new Error('second takeover was not started');
+
+    // 第二次换画质：仍在准备中的第一次换画质被停掉，最终只留下第三次。
+    fixture.mediaElement.src = 'blob:https://plex.example/shaka-3';
+    const switch2 = fixture.player.load(`${startUrl}&session=s3&maxVideoBitrate=3000`);
+    await flush();
+    expect(posted.at(-1)).toEqual({
+      protocol: PLEX_NATIVE_PROTOCOL,
+      sender: 'main-hook',
+      type: 'takeover-stop',
+      sessionId: second.sessionId,
+    });
+    hook.accept(hostMessage('takeover-stopped', second.sessionId));
+    await expect(switch1).resolves.toBeUndefined();
+    await flush();
+    hook.accept({ ...sourceAvailable(), noticeId: 'notice_id_3333333333' });
+    await flush();
+    const third = posted.filter((message) => message.type === 'takeover-start').at(2);
+    if (third?.type !== 'takeover-start') throw new Error('third takeover was not started');
+    expect(third.noticeId).toBe('notice_id_3333333333');
+    setOwnedSrc(fixture.mediaElement, 'blob:https://plex.example/shimweave-3');
+    hook.accept(hostMessage('takeover-ready', third.sessionId));
+    await expect(switch2).resolves.toBeUndefined();
+    expect(fixture.mediaElement.dataset.shimweaveNativeSession).toBe(third.sessionId);
     hook.dispose();
   });
 
@@ -840,7 +943,7 @@ describe('findPlexShakaRuntime', () => {
 });
 
 const createRuntime = (load: () => Promise<void>) => {
-  const mediaElement = { dataset: {} as DOMStringMap };
+  const mediaElement = { dataset: {} as DOMStringMap, src: '' };
   const originalLoad = vi.fn(load);
   const dispatchEvent = vi.fn((_event: { readonly type: string }) => true);
   class Player {
@@ -848,7 +951,9 @@ const createRuntime = (load: () => Promise<void>) => {
     load(_uri: string, _startTime?: number, _mimeType?: string): Promise<void> {
       return originalLoad();
     }
-    async unload(_initializeMediaSource?: boolean): Promise<void> {}
+    async unload(_initializeMediaSource?: boolean): Promise<void> {
+      mediaElement.src = '';
+    }
     async attach(_element: typeof mediaElement, _initializeMediaSource?: boolean): Promise<void> {}
     getMediaElement(): typeof mediaElement {
       return mediaElement;
@@ -901,6 +1006,11 @@ const takeoverError = (sessionId: string, code: string): PlexNativeMessage => ({
   sessionId,
   code,
 });
+
+const setOwnedSrc = (mediaElement: { dataset: DOMStringMap; src: string }, src: string): void => {
+  mediaElement.src = src;
+  mediaElement.dataset.shimweaveMediaSrc = mediaSourceTag(src);
+};
 
 const flush = async (): Promise<void> => {
   await Promise.resolve();

@@ -1,9 +1,10 @@
-import { randomId } from '@shimweave/contracts';
+import { mediaSourceTag, randomId } from '@shimweave/contracts';
 import { PLEX_NATIVE_PROTOCOL, type PlexNativeMessage } from './native-protocol.js';
 import { parsePlexStartRequestIdentity } from './request-identity.js';
 
 interface MediaElementLike {
   readonly dataset: DOMStringMap;
+  readonly src?: string;
 }
 
 interface ShakaEventLike {
@@ -62,6 +63,7 @@ interface ActiveTakeover {
   readonly sessionId: string;
   readonly noticeId: string;
   readonly outcome: Deferred<void>;
+  readonly initialSrc: string | undefined;
   started: boolean;
   ready: boolean;
   timeout?: ReturnType<typeof setTimeout>;
@@ -238,7 +240,8 @@ export class PlexNativeHookController {
       !active.settled &&
       active.sourceKey === identity.sourceKey &&
       active.takeover &&
-      active.takeover.stopTask === undefined
+      active.takeover.stopTask === undefined &&
+      this.mediaElementMatchesTakeover(active)
     ) {
       return active.takeover.outcome.promise;
     }
@@ -251,6 +254,21 @@ export class PlexNativeHookController {
     });
     this.transitionTail = setup.catch(() => undefined);
     return setup.then(() => loading ?? Promise.reject(new Error('Plex load setup failed')));
+  }
+
+  /** 仅当接管仍独占同一 video 且来源仍是扩展自己写入的那个时才合并重复 load。 */
+  private mediaElementMatchesTakeover(active: TrackedLoad): boolean {
+    const mediaElement = active.mediaElement;
+    const takeover = active.takeover;
+    if (!mediaElement || !takeover || active.player.getMediaElement() !== mediaElement) {
+      return false;
+    }
+    const src = mediaElement.src;
+    if (src === undefined) return true;
+    const ownedTag = mediaElement.dataset.shimweaveMediaSrc;
+    if (ownedTag !== undefined) return src !== '' && mediaSourceTag(src) === ownedTag;
+    if (!takeover.started) return src === '' || src === takeover.initialSrc;
+    return !takeover.ready && src === '';
   }
 
   private startTrackedLoad(
@@ -327,6 +345,7 @@ export class PlexNativeHookController {
       sessionId,
       noticeId: source.noticeId,
       outcome: deferred<void>(),
+      initialSrc: mediaElement.src,
       started: false,
       ready: false,
     };
@@ -335,6 +354,7 @@ export class PlexNativeHookController {
     this.active = tracked;
     tracked.mediaElement = mediaElement;
     mediaElement.dataset.shimweaveNativeSession = sessionId;
+    delete mediaElement.dataset.shimweaveMediaSrc;
 
     try {
       // Shaka 保持附着，后续 Plex load 仍可复用原 Player；仅卸载当前媒体数据面。
@@ -480,7 +500,10 @@ export class PlexNativeHookController {
     const source = this.sources.get(tracked.requestKey);
     if (source) this.rejectSource(tracked.requestKey, source.noticeId);
     tracked.settled = true;
-    if (tracked.mediaElement) delete tracked.mediaElement.dataset.shimweaveNativeSession;
+    if (tracked.mediaElement) {
+      delete tracked.mediaElement.dataset.shimweaveNativeSession;
+      delete tracked.mediaElement.dataset.shimweaveMediaSrc;
+    }
     this.sources.delete(tracked.requestKey);
     if (this.loads.get(tracked.requestKey) === tracked) this.loads.delete(tracked.requestKey);
     if (this.active === tracked) this.active = undefined;

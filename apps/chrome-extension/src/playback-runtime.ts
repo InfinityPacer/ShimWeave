@@ -1,13 +1,14 @@
-import type {
-  AudioFallbackPolicy,
-  MediaDescriptor,
-  MediaSourceDescriptor,
-  PlanningResult,
-  PlaybackIntent,
-  PlaybackPlan,
-  SampleCapabilityEvidence,
-  SubtitleCue,
-  SubtitleUnavailableReason,
+import {
+  type AudioFallbackPolicy,
+  type MediaDescriptor,
+  type MediaSourceDescriptor,
+  mediaSourceTag,
+  type PlanningResult,
+  type PlaybackIntent,
+  type PlaybackPlan,
+  type SampleCapabilityEvidence,
+  type SubtitleCue,
+  type SubtitleUnavailableReason,
 } from '@shimweave/contracts';
 import {
   MediaWorkerClient,
@@ -257,6 +258,11 @@ export class BrowserPlaybackRuntime {
     if (!nativePlaybackUrl) throw new BrowserPlaybackUnsupportedError('Native URL is unavailable');
     observer.start();
     request.mediaElement.src = nativePlaybackUrl;
+    if (request.mediaElement.dataset) {
+      request.mediaElement.dataset.shimweaveMediaSrc = mediaSourceTag(
+        request.mediaElement.src || nativePlaybackUrl,
+      );
+    }
     request.mediaElement.load();
     const release = onceAsync(async () => {
       observer.stop();
@@ -705,6 +711,7 @@ const detachNativeMedia = (mediaElement: HTMLMediaElement, url: string): void =>
   if (mediaElement.src !== url) return;
   mediaElement.pause();
   mediaElement.removeAttribute('src');
+  if (mediaElement.dataset) delete mediaElement.dataset.shimweaveMediaSrc;
   mediaElement.load();
 };
 
