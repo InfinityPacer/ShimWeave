@@ -90,4 +90,6 @@ ShimWeave 不依赖 [Cirvel](https://cirvel.tidewren.com/)。两者配合时，C
 
 GPL-3.0-only，详见 [LICENSE](LICENSE)。
 
+第三方组件许可声明随扩展安装包分发于 `licenses/` 目录，源码仓内见 [Mediabunny 声明](packages/engine-mediabunny/licenses/NOTICE.Mediabunny.md) 与 [FFmpeg 声明](packages/codec-truehd/wasm/NOTICE.FFmpeg.md)。
+
 Copyright (C) 2026 InfinityPacer
